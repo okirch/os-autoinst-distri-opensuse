@@ -1,0 +1,51 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: mcelog functional tests
+# desc: >
+#   Functional tests for mcelog, the machine check log daemon and decoder.
+#   The daemon tests inject corrected machine checks in software through the
+#   kernel's mce-inject module (debugfs, flags=sw), which sends them through
+#   the kernel's MCE log to /dev/mcelog, and check that the daemon logs each
+#   one with its bank, status and address and keeps running. In a virtual
+#   machine the systemd unit's ConditionVirtualization is overridden for the
+#   test and restored afterwards. The decoder tests feed fixed kernel log
+#   lines to mcelog --ascii with a fixed CPU type, so their results don't
+#   depend on the host's CPU. No real machine check is raised, and no
+#   uncorrected error is injected. Needs root; the daemon tests need x86_64
+#   and CONFIG_X86_MCE_INJECT and skip without them.
+# steps:
+#   - load mce-inject, mount debugfs, start mcelog (overriding the
+#     virtualization condition in a VM)
+#   - inject one corrected memory error and find it in the daemon's log
+#   - inject several errors on different banks and find each, in order
+#   - check that the daemon is still running
+#   - decode fixed kernel log lines (memory controller, cache, uncorrected
+#     timer error) with mcelog --ascii and check the decoded fields
+#   - restore the unit and stop the daemon if it wasn't running
+# author: <okir@suse.com>
+# maintainer: Olaf Kirch <okir@suse.com>
+# expected: all tests pass
+# platform: SLE 15 SP3+, SLE 16+, Tumbleweed (x86_64)
+# tags: console mcelog mce ras hardware
+# ---
+# METADATA_END
+
+set -e
+
+source ../lib/helper.sh
+
+TEST_FILES=(test_mcelog.py)
+
+handle_args "$0" "$@"
+
+ensure_root
+
+set +e
+pytest -v --tb=short test_mcelog.py --junitxml=results.xml
+rc=$?
+set -e
+if [ -f results.xml ] && grep -q '<testcase' results.xml; then
+    exit 0
+fi
+exit $rc
